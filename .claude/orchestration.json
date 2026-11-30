@@ -1,10 +1,21 @@
 {
-  "_readme": "Models and effort per tier. After editing, run: python3 .claude/skills/orchestrate/scripts/sync_models.py. model: an alias (fable, opus, sonnet, haiku = latest of that family) or a full ID such as claude-opus-5-5 to pin a version. effort: low | medium | high | xhigh | max. stats.enabled: write a stats.json per run (see scripts/stats.py).",
+  "_readme": "Models and effort per tier. The tier sections below are the 'default' profile; each entry in profiles overrides some of them. Switch with: python3 .claude/skills/orchestrate/scripts/sync_models.py --profile <name>. After editing, run the same script without arguments. model: an alias (fable, opus, sonnet, haiku = latest of that family) or a full ID such as claude-opus-5-5 to pin a version. effort: low | medium | high | xhigh | max. stats.enabled: write a stats.json per run (see scripts/stats.py).",
+
+  "profile": "default",
 
   "planner":  { "model": "fable", "effort": "high" },
   "executor": { "agent": "orch-executor", "model": "opus", "effort": "high" },
   "reviewer": { "agent": "orch-reviewer", "model": "opus", "effort": "medium" },
   "worker":   { "agent": "orch-worker", "model": "sonnet", "effort": "medium" },
+
+  "profiles": {
+    "work": {
+      "planner":  { "model": "opus", "effort": "high" },
+      "executor": { "model": "opus", "effort": "medium" },
+      "reviewer": { "model": "opus", "effort": "low" },
+      "worker":   { "model": "sonnet", "effort": "medium" }
+    }
+  },
 
   "routing": {
     "max_parallel_readers": 4,
