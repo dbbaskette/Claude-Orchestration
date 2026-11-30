@@ -32,14 +32,15 @@ Run once:
 python3 ${CLAUDE_SKILL_DIR}/scripts/sync_models.py --check
 ```
 
-It prints each tier's model and effort, the `routing` limits named below, and whether stats are on.
+It prints the active profile, each tier's model and effort under it, the `routing` limits named below, and whether stats are on.
 
 - `CONFIG ERROR`, or it won't run: stop and show the user.
-- `DRIFT`: tell the user to run the sync command it prints. Continue only if every tier's model is an alias, since your per-call `model` then overrides the stale files.
+- `DRIFT`: tell the user to run the sync command it prints. Continue only if every tier's model is an alias, since your per-call `model` and `effort` then override the stale files.
 
 ## 1. Triage
 
 - **Task is just `stats`:** run `python3 ${CLAUDE_SKILL_DIR}/scripts/stats.py`, relay the summary, and stop. `stats` in front of a task means record this run even if the config has stats off.
+- **Task is `profile <name>`:** run `python3 ${CLAUDE_SKILL_DIR}/scripts/sync_models.py --profile <name>`, relay its output, and stop. Tell the user the planner tier changes from the next `/orchestrate`, or for `claude --agent orchestrator`, its next session.
 - **Question, review or explanation:** answer it yourself; workers do any bulk reading.
 - **Small job** (one file or one tightly coupled change, steps already clear): send one brief to the right tier, with no ledger or REPORT FILE, then verify. A few-line edit to a file you have already read: do it yourself.
 - **Otherwise:** plan.
@@ -82,7 +83,7 @@ Take tokens and seconds from the Agent result's usage, and leave them blank if i
 
 ## 3. Dispatch
 
-- **Pin the model on every Agent call:** pass `model` = the tier's configured model when it is an alias (`fable`, `opus`, `sonnet`, `haiku`). If the config pins a full model ID, omit `model`; the agent file carries it.
+- **Pin the model and effort on every Agent call,** as Step 0 printed them for the active profile: pass `effort` always, and `model` when it is an alias (`fable`, `opus`, `sonnet`, `haiku`). If the profile pins a full model ID, omit `model`; the agent file carries it.
 - **Reads in parallel, everything else alone.** Send pure reads (search, read, summarize) together, at most `routing.max_parallel_readers` per message. A step that changes files or runs a build or tests runs with nothing else in flight in the same checkout, because they share build output and test state.
 - **Parallel writers** need all three; otherwise writers run one at a time:
   - the user asked for commits, branches or PRs in this task, since a worktree's work comes back only as commits. Earlier tasks don't count: if this one doesn't say, ask;

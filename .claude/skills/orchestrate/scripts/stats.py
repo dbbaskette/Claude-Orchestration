@@ -3,8 +3,10 @@
 
   stats.py --template      print a blank stats.json and what each field means
   stats.py --check FILE    validate one stats.json (exit 1 if invalid)
-  stats.py [PATH ...]      summarize runs. PATH is a project, a run folder or a
-                           stats.json; default is the current project
+  stats.py [--profile NAME] [PATH ...]
+                           summarize runs, optionally only those on one profile.
+                           PATH is a project, a run folder or a stats.json;
+                           default is the current project
 
 A run's file is <project>/.claude/orchestrate/<run>/stats.json. Nothing leaves the machine.
 """
@@ -23,6 +25,7 @@ SEVERITIES = ("high", "medium", "low")
 TEMPLATE = {
     "run": "<run folder name>",
     "task": "<one line>",
+    "profile": "<active profile from the config check>",
     "outcome": "done",
     "budget": 12,
     "estimate": 0,
@@ -42,7 +45,8 @@ TEMPLATE = {
 
 GUIDE = f"""
 Fields:
-  outcome     {' | '.join(OUTCOMES)} (stopped = ended before the work was finished)
+  profile     the profile Step 0's config check printed
+  outcome    {' | '.join(OUTCOMES)} (stopped = ended before the work was finished)
   budget      routing.dispatch_budget, or the raised limit the user agreed to
   estimate    your plan-time estimate of dispatches; null if you made none
   used        the ledger's DISPATCHES count
@@ -89,6 +93,8 @@ def problems(d):
 
     text(d, "run")
     text(d, "task")
+    if d.get("profile") is not None:
+        text(d, "profile")
     one_of(d, "outcome", OUTCOMES)
     for key in ("budget", "used", "replans"):
         count(d, key)
@@ -156,22 +162,29 @@ def fmt(n, digits=0):
     return "-" if n is None else f"{n:,.{digits}f}"
 
 
-def report(files):
+def profile_of(d):
+    """Runs recorded before profiles existed ran on the default one."""
+    return d.get("profile") or "default"
+
+
+def report(files, only=None):
     runs, skipped = [], []
     for f in files:
         d, errs = load(f)
         if errs:
             skipped.append(f"{f}: {errs[0]}")
-        else:
+        elif only is None or profile_of(d) == only:
             runs.append((f, d))
     if not runs:
-        print("No valid stats.json found.")
+        print("No valid stats.json found" + (f" for profile '{only}'." if only else "."))
     else:
         n = len(runs)
         projects = {f.resolve().parents[3] for f, _ in runs if len(f.resolve().parents) > 3}
         outcomes = Counter(d["outcome"] for _, d in runs)
+        profiles = Counter(profile_of(d) for _, d in runs)
         calls = [x for _, d in runs for x in d["dispatches"]]
         print(f"Runs: {n} ({', '.join(f'{o} {outcomes[o]}' for o in OUTCOMES)}) in {len(projects) or 1} project(s)")
+        print("Profiles: " + ", ".join(f"{p} {c}" for p, c in profiles.most_common()))
         used = sum(d["used"] for _, d in runs)
         est = [d for _, d in runs if d.get("estimate") is not None]
         asks = [d["user_asks"] for _, d in runs if d.get("user_asks") is not None]
@@ -245,10 +258,18 @@ def main():
             return 1
         print("Stats OK.")
         return 0
+    only = None
+    if "--profile" in args:
+        i = args.index("--profile")
+        if i + 1 >= len(args) or args[i + 1].startswith("-"):
+            print("usage: stats.py --profile NAME [PATH ...]")
+            return 1
+        only = args[i + 1]
+        args = args[:i] + args[i + 2:]
     if any(a.startswith("-") for a in args):
         print(__doc__)
         return 0 if args[0] in ("-h", "--help") else 1
-    return report(find(args))
+    return report(find(args), only)
 
 
 if __name__ == "__main__":
